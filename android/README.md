@@ -165,7 +165,8 @@ and validates an authenticated tunnel handshake.
 
 The workflow at `.github/workflows/build-apk.yml` does the whole pipeline on a
 clean Ubuntu runner. It builds signed release artifacts for `armeabi-v7a`,
-`arm64-v8a`, `x86`, `x86_64`, a universal APK, and a release AAB for Play Store.
+`arm64-v8a`, `x86`, `x86_64`, and a universal APK. AAB files are excluded from
+published releases.
 
 Add these repository secrets before running the release workflow:
 
@@ -183,4 +184,4 @@ Add these repository secrets before running the release workflow:
 
 When it finishes, the signed release files are on the run's page under
 **Artifacts** (`WhiteDNS-IP-Scanner-<sha>-signed-release`). Tag builds also
-publish a GitHub **Release** with the APKs and AAB attached.
+publish a GitHub **Release** with the APKs attached.

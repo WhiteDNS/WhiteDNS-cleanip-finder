@@ -23,7 +23,7 @@
 | Release | Platform | What You Get | Best For |
 |---|---|---|---|
 | **WhiteDNS Desktop 1.4.0** | Windows, Linux, macOS, Termux | Terminal UI, proxy tools, scanner engine, config workflows, cross-platform binaries | Power users, desktop scanning, bulk workflows |
-| **WhiteDNS IP Scanner Android 1.4.0** | Android API 21+ | Native Android app, IP/CIDR scanner, SNI scanner, HTTP/SOCKS5 proxy scanner, ASN export, signed APK/AAB outputs | Phone-based scanning and portable clean-IP discovery |
+| **WhiteDNS IP Scanner Android 1.4.8** | Android API 21+ | Native Android app, IP/CIDR scanner, SNI scanner, HTTP/SOCKS5 proxy scanner, ASN export, signed APK outputs | Phone-based scanning and portable clean-IP discovery |
 
 Download the latest files from the **GitHub Releases** page:
 
@@ -45,7 +45,7 @@ WhiteDNS is a clean-IP discovery and proxy workflow toolkit. It expands IP range
 - Android app with IP/CIDR scan, DNS resolver scan, SNI scan, HTTP proxy scan, SOCKS5 scan, ASN export, foreground service scanning, and storage export.
 - ASN-aware target handling using embedded datasets.
 - Standalone desktop builds with embedded runtime assets.
-- Android multi-ABI builds: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, universal APK, and release AAB.
+- Android multi-ABI builds: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, and universal APK.
 
 ---
 
@@ -154,7 +154,6 @@ From **Releases**, download one of the Android artifacts:
 | `WhiteDNS-IP-Scanner-arm64-v8a-release.apk` | Most modern Android phones |
 | `WhiteDNS-IP-Scanner-armeabi-v7a-release.apk` | Older 32-bit ARM devices |
 | `WhiteDNS-IP-Scanner-x86-release.apk` / `x86_64` | Emulator and x86 devices |
-| `WhiteDNS-IP-Scanner-release.aab` | Play Store upload |
 
 ### Install
 
@@ -230,7 +229,7 @@ Build Android from the `android` folder:
 
 ```powershell
 cd android
-gradle assembleRelease bundleRelease
+gradle assembleRelease
 ```
 
 For complete Android build instructions, see:

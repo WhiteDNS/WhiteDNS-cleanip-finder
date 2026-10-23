@@ -24,13 +24,12 @@ The **TXT-ready** count describes the scanner's A/TXT checks. CottenDNS, CottenM
 | Android | Older 32-bit phones | `WhiteDNS-IP-Scanner-armeabi-v7a-release.apk` |
 | Android | All supported architectures | `WhiteDNS-IP-Scanner-universal-release.apk` |
 | Android | Emulators / x86 devices | `WhiteDNS-IP-Scanner-x86_64-release.apk`, `WhiteDNS-IP-Scanner-x86-release.apk` |
-| Android | Google Play upload | `WhiteDNS-IP-Scanner-release.aab` |
 | Terminal | Windows | `whitedns-windows-amd64.exe` |
 | Terminal | Linux | `whitedns-linux-amd64`, `whitedns-linux-arm64` |
 | Terminal | macOS | `whitedns-macos-arm64`, `whitedns-macos-amd64` |
 | Terminal | Android (Termux) | `whitedns-termux-arm64` |
 
-Checksums for every file are in `SHA256SUMS.txt`. Android release packages use the persistent signing key so they can update previous releases.
+Checksums for every file are in `SHA256SUMS.txt`. Android downloads are APK files only and use the persistent signing key so they can update previous releases.
 
 ## Validation
 

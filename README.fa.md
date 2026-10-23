@@ -25,7 +25,7 @@
 | نسخه | پلتفرم | شامل چه چیزهایی است | مناسب برای |
 |---|---|---|---|
 | **WhiteDNS Desktop 1.4.0** | ویندوز، لینوکس، مک، ترموکس | محیط ترمینالی، ابزارهای پراکسی، موتور اسکن، ابزار کانفیگ، خروجی‌های چندسکویی | کاربران حرفه‌ای، اسکن دسکتاپ، کارهای حجیم |
-| **WhiteDNS IP Scanner Android 1.4.0** | اندروید API 21 به بالا | اپ اندروید، اسکن IP/CIDR، اسکن SNI، اسکن HTTP/SOCKS5، خروجی ASN، APK/AAB امضاشده | اسکن با موبایل و پیدا کردن آی‌پی تمیز در حالت قابل حمل |
+| **WhiteDNS IP Scanner Android 1.4.8** | اندروید API 21 به بالا | اپ اندروید، اسکن IP/CIDR، اسکن SNI، اسکن HTTP/SOCKS5، خروجی ASN، APK امضاشده | اسکن با موبایل و پیدا کردن آی‌پی تمیز در حالت قابل حمل |
 
 دانلود آخرین فایل‌ها از صفحه **GitHub Releases**:
 
@@ -47,7 +47,7 @@ WhiteDNS یک ابزار برای پیدا کردن آی‌پی تمیز و مد
 - اپ اندروید با اسکن IP/CIDR، اسکن DNS Resolver، اسکن SNI، اسکن HTTP Proxy، اسکن SOCKS5، خروجی ASN و سرویس foreground.
 - پشتیبانی از ASN با دیتاست‌های embedded.
 - خروجی‌های دسکتاپ به صورت فایل‌های standalone.
-- خروجی اندروید برای ABIهای `armeabi-v7a`، `arm64-v8a`، `x86`، `x86_64`، نسخه universal APK و AAB.
+- خروجی اندروید برای ABIهای `armeabi-v7a`، `arm64-v8a`، `x86`، `x86_64` و نسخه universal APK.
 
 ---
 
@@ -111,7 +111,6 @@ chmod +x ./whitedns-linux-amd64
 | `WhiteDNS-IP-Scanner-arm64-v8a-release.apk` | بیشتر گوشی‌های اندرویدی جدید |
 | `WhiteDNS-IP-Scanner-armeabi-v7a-release.apk` | دستگاه‌های قدیمی‌تر ۳۲ بیتی ARM |
 | `WhiteDNS-IP-Scanner-x86-release.apk` / `x86_64` | امولاتور یا دستگاه‌های x86 |
-| `WhiteDNS-IP-Scanner-release.aab` | آپلود در Play Store |
 
 ### نصب
 
@@ -187,7 +186,7 @@ go test ./...
 
 ```powershell
 cd android
-gradle assembleRelease bundleRelease
+gradle assembleRelease
 ```
 
 راهنمای کامل‌تر ساخت اندروید:

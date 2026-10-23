@@ -126,7 +126,7 @@ jobs:
 
       - name: Test and build signed release APKs
         working-directory: android
-        run: gradle testDebugUnitTest assembleRelease bundleRelease
+        run: gradle testDebugUnitTest assembleRelease
 
       - name: Collect release artifacts
         run: |
@@ -135,8 +135,6 @@ jobs:
             name="$(basename "$apk")"
             cp "$apk" "android/release-artifacts/WhiteDNS-IP-Scanner-${name#app-}"
           done
-          cp android/app/build/outputs/bundle/release/app-release.aab \
-            android/release-artifacts/WhiteDNS-IP-Scanner-release.aab
 
       # â”€â”€ 10. Upload APK artifact (30-day download in Actions tab) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
       - name: Upload APK artifacts

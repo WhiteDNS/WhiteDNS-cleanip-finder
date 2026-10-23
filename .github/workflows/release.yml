@@ -47,7 +47,10 @@ jobs:
           test -s dist/WhiteDNS-Scanner-windows-amd64.zip
           test -s dist/WhiteDNS-Scanner-darwin-universal.zip
           compgen -G 'dist/*.apk' >/dev/null
-          compgen -G 'dist/*.aab' >/dev/null
+          if compgen -G 'dist/*.aab' >/dev/null; then
+            echo "::error::Android App Bundles are excluded from this release."
+            exit 1
+          fi
           (cd dist && sha256sum * > SHA256SUMS.txt)
       - name: Publish release
         # Assembled as a draft and published only once every file is attached,
