@@ -106,9 +106,12 @@ func (l *RateLimiter) schedule(now time.Time, resolverIP string) time.Duration {
 // waitDNSQuery blocks until one query to resolverIP may be sent. Call it right
 // before a probe sets its deadline or dials. False if the scan was stopped.
 func waitDNSQuery(ctx context.Context, resolverIP string) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	l := rateLimiterFrom(ctx)
 	if l == nil {
-		return true // unlimited: behave exactly as before
+		return true
 	}
 	d := l.schedule(time.Now(), resolverIP)
 	if d <= 0 {

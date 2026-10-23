@@ -19,6 +19,7 @@ import (
 	"whitedns-go/internal/asnexport"
 	"whitedns-go/internal/dnsscan"
 	"whitedns-go/internal/dnstt"
+	"whitedns-go/internal/dnstt/noise"
 	"whitedns-go/internal/e2e"
 	"whitedns-go/internal/scanner"
 	"whitedns-go/internal/tlsprobe"
@@ -1277,6 +1278,10 @@ func StartSpeedRankScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHa
 // otherwise expand into a 256-address /24 rescan, which is unsafe to trigger
 // unattended on weak hardware.
 func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
+	return startDNSScan(dataDir, cfg, l, dnsscan.ScanResolvers)
+}
+
+func startDNSScan(dataDir string, cfg *ScanConfig, l ScanListener, scanResolvers func(context.Context, []string, dnsscan.Options, func(int, int, dnsscan.ResolverResult)) []dnsscan.ResolverResult) *ScanHandle {
 	if cfg == nil {
 		cfg = &ScanConfig{}
 	}
@@ -1310,7 +1315,8 @@ func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 	testNearby := cfg.DNSTestNearby && !liteMode
 
 	opts := dnsscan.Options{
-		TargetDomain:  "google.com",
+		TargetDomain:  strings.TrimSpace(cfg.DNSTargetDomain),
+		TxtDomain:     strings.TrimSpace(cfg.DNSTXTDomain),
 		Timeout:       timeout,
 		Concurrency:   conc,
 		Protocol:      protocol,
@@ -1361,7 +1367,6 @@ func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 
 		lf := openLogFile(dataDir, "dns")
 		logThrottle := newThrottle(250 * time.Millisecond)
-		resultThrottle := newThrottle(250 * time.Millisecond)
 		start := time.Now()
 		etaEst := newETATracker()
 		processedBase := 0
@@ -1393,6 +1398,10 @@ func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 			len(targets), totalIPs, protocol, scanDepth, reference, conc, liteMode, testNearby)
 		lf.write(stagedMsg)
 		l.OnLog(stagedMsg)
+		probeMsg := fmt.Sprintf("[DNS-PROBES] a_domain=%q txt_domain=%q rate=%g/s per_resolver=%g/s burst=%d (empty domains use engine defaults)",
+			opts.TargetDomain, opts.TxtDomain, cfg.DNSRateLimit, cfg.DNSRateLimitPerResolver, cfg.DNSRateBurst)
+		lf.write(probeMsg)
+		l.OnLog(probeMsg)
 		flushReports() // create the folder + empty reports immediately, before any resolver completes
 
 		// progress is invoked from a single goroutine per ScanResolvers call (see
@@ -1427,7 +1436,9 @@ func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 				if logThrottle.allow() {
 					l.OnLog(line)
 				}
-				if passed && resultThrottle.allow() {
+				// DNS shortlists are small enough to deliver every hit. Sampling
+				// bursts here made many simultaneous successes look like one.
+				if passed {
 					l.OnResult(line)
 				}
 				doneTotal := processedBase + done
@@ -1439,7 +1450,7 @@ func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 			if len(chunk) == 0 {
 				return
 			}
-			results := dnsscan.ScanResolvers(scanCtx, chunk, opts, makeProgress(totalIPs))
+			results := scanResolvers(scanCtx, chunk, opts, makeProgress(totalIPs))
 			all = append(all, results...)
 			processedBase += len(chunk)
 			flushReports() // persist this chunk's results immediately (survives a kill)
@@ -1524,7 +1535,7 @@ func StartDNSScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 						end = len(nearby)
 					}
 					sub := nearby[i:end]
-					results := dnsscan.ScanResolvers(scanCtx, sub, opts, makeProgress(totalWithNearby))
+					results := scanResolvers(scanCtx, sub, opts, makeProgress(totalWithNearby))
 					for j := range results {
 						results[j].Nearby = true
 					}
@@ -1581,6 +1592,17 @@ func e2eTransportOption(transport string) e2e.Transport {
 	return e2e.TransportUDP
 }
 
+func validateE2EPublicKey(pubkey string) error {
+	pubkey = strings.TrimSpace(pubkey)
+	if pubkey == "" {
+		return fmt.Errorf("DNSTT server public key is required (64 hexadecimal characters / 32 bytes)")
+	}
+	if _, err := noise.DecodeKey(pubkey); err != nil {
+		return fmt.Errorf("invalid DNSTT public key: expected 64 hexadecimal characters (32 bytes): %w", err)
+	}
+	return nil
+}
+
 // StartE2EScan validates a resolver shortlist end-to-end by bringing up a real
 // DNSTT tunnel through each resolver against the operator's DNSTT server
 // (cfg.E2EDomain + cfg.E2EPubKey) and fetching cfg.E2EURL over it. cfg.Targets
@@ -1595,6 +1617,7 @@ func StartE2EScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 	h := newScanHandle(nil)
 
 	domain := strings.TrimSpace(cfg.E2EDomain)
+	pubkey := strings.TrimSpace(cfg.E2EPubKey)
 	transport := strings.ToLower(strings.TrimSpace(cfg.E2ETransport))
 	if transport == "" {
 		transport = "udp"
@@ -1621,6 +1644,13 @@ func StartE2EScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 			l.OnDone("", fmt.Sprintf("transport %q not yet supported (UDP only for now)", transport))
 			return
 		}
+		// The production tunnel runtime requires a server key for every
+		// handshake. Reject one global configuration error before it can make
+		// every resolver in the shortlist look unavailable.
+		if err := validateE2EPublicKey(pubkey); err != nil {
+			l.OnDone("", err.Error())
+			return
+		}
 		if len(resolvers) == 0 {
 			l.OnDone("", "no resolvers to test")
 			return
@@ -1628,7 +1658,7 @@ func StartE2EScan(dataDir string, cfg *ScanConfig, l ScanListener) *ScanHandle {
 
 		opts := e2e.Options{
 			Domain:      domain,
-			PubKey:      strings.TrimSpace(cfg.E2EPubKey),
+			PubKey:      pubkey,
 			Transport:   e2eTransportOption(transport),
 			Timeout:     timeout,
 			Concurrency: conc,

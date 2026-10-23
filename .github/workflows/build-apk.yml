@@ -108,7 +108,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.TAJIRAX_KEY_PASSWORD }}
         run: |
           KEYSTORE_PATH="$RUNNER_TEMP/tajirax-release.jks"
-          KEYSTORE_PASSWORD="${SIGNING_KEYSTORE_PASSWORD:-tajirax-release-password}"
+          KEYSTORE_PASSWORD="$SIGNING_KEYSTORE_PASSWORD"
           KEY_ALIAS="${SIGNING_KEY_ALIAS:-tajirax}"
           KEY_PASSWORD="${SIGNING_KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
 
@@ -116,26 +116,17 @@ jobs:
             echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
             echo "Using TAJIRAX_KEYSTORE_BASE64 release signing key."
           else
-            echo "TAJIRAX signing secrets are missing; generating a temporary Tajirax release key for this CI run."
-            echo "For Play Store updates, add TAJIRAX_KEYSTORE_BASE64 and TAJIRAX_KEYSTORE_PASSWORD secrets so every release uses the same key."
-            keytool -genkeypair \
-              -keystore "$KEYSTORE_PATH" \
-              -storepass "$KEYSTORE_PASSWORD" \
-              -alias "$KEY_ALIAS" \
-              -keypass "$KEY_PASSWORD" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=tajirax, OU=WhiteDNS, O=tajirax, L=Tehran, ST=Tehran, C=IR"
+            echo "::error::TAJIRAX_KEYSTORE_BASE64 and TAJIRAX_KEYSTORE_PASSWORD are required to sign release updates with the existing key."
+            exit 1
           fi
           echo "SIGNING_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "SIGNING_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "SIGNING_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Build signed release APKs
+      - name: Test and build signed release APKs
         working-directory: android
-        run: gradle assembleRelease bundleRelease
+        run: gradle testDebugUnitTest assembleRelease bundleRelease
 
       - name: Collect release artifacts
         run: |

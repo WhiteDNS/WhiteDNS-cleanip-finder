@@ -38,10 +38,6 @@ func ProbeUDP(ctx context.Context, resolverIP, domain string, truth *TruthTable,
 
 func probeUDP(ctx context.Context, resolverIP, domain string, truth *TruthTable, timeout time.Duration, dialer *net.Dialer, port int, allowFallback bool) DnsProbeResult {
 	result := DnsProbeResult{Protocol: fmt.Sprintf("UDP/%d", port)}
-	if !waitDNSQuery(ctx, resolverIP) {
-		result.Error = "stopped"
-		return result
-	}
 	hdr, ips, edns, ttfb, injected, err := probeUDPWithFallback(ctx, resolverIP, domain, 1, timeout, dialer, port, truth != nil, allowFallback)
 	result.TTFB = ttfb
 	result.InjectionObserved = injected
@@ -199,10 +195,6 @@ func ProbeTXTUDP(ctx context.Context, resolverIP, queryName string, timeout time
 
 func probeTXTUDP(ctx context.Context, resolverIP, queryName string, timeout time.Duration, dialer *net.Dialer, port int, allowFallback bool) DnsProbeResult {
 	result := DnsProbeResult{Protocol: fmt.Sprintf("UDP/%d", port)}
-	if !waitDNSQuery(ctx, resolverIP) {
-		result.Error = "stopped"
-		return result
-	}
 	hdr, txts, edns, ttfb, injected, err := probeUDPWithFallback(ctx, resolverIP, queryName, 16, timeout, dialer, port, false, allowFallback)
 	result.TTFB = ttfb
 	result.InjectionObserved = injected
@@ -340,6 +332,11 @@ func probeUDPWithFallback(ctx context.Context, resolverIP, name string, qtype ui
 		attempts = attempts[:1]
 	}
 	for i, useEDNS := range attempts {
+		// A compatibility retry is another outgoing query. Count both attempts
+		// against the scan's rate limit before starting the response timeout.
+		if !waitDNSQuery(ctx, resolverIP) {
+			return hdr, nil, false, ttfb, injected, fmt.Errorf("stopped")
+		}
 		query, txid := buildDnsQuery(name, qtype, useEDNS)
 		conn.SetDeadline(time.Now().Add(timeout))
 		if _, werr := conn.Write(query); werr != nil {

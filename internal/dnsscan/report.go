@@ -35,7 +35,7 @@ type ReportPaths struct {
 // formats (txt + csv + html + xlsx + json) so phone scans produce the same
 // colour-coded spreadsheet/browser output, not just plain text.
 type MobileReportPaths struct {
-	Detailed  string // categorized passed/poison/hijack report with probe details (txt)
+	Detailed  string // every resolver, categorized with probe details (txt)
 	PassedRaw string // clean tunnel-ready resolver IPs only, one per line (txt)
 	CSV       string // every resolver, one row each (spreadsheet import)
 	HTML      string // colour-coded per-status table (opens in browser/Excel)
@@ -66,9 +66,9 @@ func NewMobileReportPaths(dir string) (MobileReportPaths, error) {
 }
 
 // WriteMobileReports rewrites the Android result files. The detailed txt file
-// groups useful records into PASSED, POISON, and HIJACK sections (non-passing /
-// no-response targets are counted in the summary but not dumped); the raw txt
-// holds only clean tunnel-ready passed IPs. The csv/html/xlsx/json files carry
+// groups every record into PASSED, POISON, HIJACK, and OTHER/FAILED sections;
+// rejected targets retain probe errors so missing capabilities can be diagnosed.
+// The raw txt holds only clean tunnel-ready passed IPs. The csv/html/xlsx/json files carry
 // every scanned resolver — full desktop parity — so the colour-coded spreadsheet
 // and browser views are available on the phone too.
 func WriteMobileReports(paths MobileReportPaths, results []ResolverResult) error {
@@ -225,8 +225,8 @@ func writeMobileDetailedReport(path string, results []ResolverResult) error {
 			if !include(r) {
 				continue
 			}
-			fmt.Fprintf(&b, "%s  score=%d/6  latency=%dms  tunnel=%v  via=%s  nearby=%v\n",
-				r.IP, r.Score, r.BestLatency.Milliseconds(), r.TunnelReady, r.TunnelTransport, r.Nearby)
+			fmt.Fprintf(&b, "%s  status=%s  score=%d/6  latency=%dms  tunnel=%v  via=%s  nearby=%v\n",
+				r.IP, r.Status, r.Score, r.BestLatency.Milliseconds(), r.TunnelReady, r.TunnelTransport, r.Nearby)
 			fmt.Fprintf(&b, "  UDP=%v TCP=%v RA=%v EDNS0=%v TXT-pass=%v reason=%s\n",
 				r.UDPOK, r.TCPOK, r.RA, r.EDNS, r.TxtPass, r.TunnelReason)
 			fmt.Fprintf(&b, "  DNS detection: AA=%v TC=%v RD=%v RCODE=%s QD=%d AN=%d NS=%d AR=%d\n",
@@ -253,6 +253,9 @@ func writeMobileDetailedReport(path string, results []ResolverResult) error {
 	writeSection("PASSED", passed, mobilePassed)
 	writeSection("POISON", c[StatusPoison], func(r ResolverResult) bool { return r.Status == StatusPoison })
 	writeSection("HIJACK", c[StatusHijack], func(r ResolverResult) bool { return r.Status == StatusHijack })
+	writeSection("OTHER/FAILED", other, func(r ResolverResult) bool {
+		return !mobilePassed(r) && r.Status != StatusPoison && r.Status != StatusHijack
+	})
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 

@@ -27,6 +27,8 @@ put("liteMode",liteMode)
 put("dnsProtocol",dnsProtocol)
 put("dnsReference",dnsReference)
 put("dnsScanDepth",dnsScanDepth)
+put("dnsTargetDomain",dnsTargetDomain)
+put("dnsTxtDomain",dnsTxtDomain)
 put("dnsTestNearby",dnsTestNearby)
 put("dnsRate",dnsRate)
 put("dnsRatePerResolver",dnsRatePerResolver)
@@ -64,6 +66,8 @@ liteMode=json.optBoolean("liteMode",defaults.liteMode),
 dnsProtocol=json.optString("dnsProtocol",defaults.dnsProtocol),
 dnsReference=json.optString("dnsReference",defaults.dnsReference),
 dnsScanDepth=json.optString("dnsScanDepth",defaults.dnsScanDepth),
+dnsTargetDomain=json.optString("dnsTargetDomain",defaults.dnsTargetDomain),
+dnsTxtDomain=json.optString("dnsTxtDomain",defaults.dnsTxtDomain),
 dnsTestNearby=json.optBoolean("dnsTestNearby",defaults.dnsTestNearby),
 dnsRate=json.optString("dnsRate",defaults.dnsRate),
 dnsRatePerResolver=json.optString("dnsRatePerResolver",defaults.dnsRatePerResolver),

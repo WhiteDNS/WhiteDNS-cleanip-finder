@@ -2,6 +2,7 @@
 <paths>
     <!-- Covers getExternalFilesDir(null)/WhiteDNS Scanner/ -->
     <external-files-path name="scan_results"  path="WhiteDNS Scanner/results/" />
+    <external-files-path name="dns_results"   path="WhiteDNS Scanner/dns scan/" />
     <external-files-path name="asn_exports"   path="WhiteDNS Scanner/asn_exports/" />
     <external-files-path name="scan_logs"     path="WhiteDNS Scanner/logs/" />
     <external-files-path name="config_maker"  path="WhiteDNS Scanner/config maker/" />
@@ -9,4 +10,5 @@
     <external-path name="shared_whitedns" path="WhiteDNS Scanner/" />
     <!-- Fallback: internal filesDir -->
     <files-path name="internal_results" path="WhiteDNS Scanner/results/" />
+    <files-path name="internal_dns_results" path="WhiteDNS Scanner/dns scan/" />
 </paths>

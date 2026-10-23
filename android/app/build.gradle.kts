@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionCode = 17
-val appVersionName = "1.4.7"
+val appVersionCode = 18
+val appVersionName = "1.4.8"
 
 android {
     namespace = "com.whitescan.app"

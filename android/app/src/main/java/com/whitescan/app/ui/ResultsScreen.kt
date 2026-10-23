@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.whitescan.app.ScanUiState
+import com.whitescan.app.ScanKind
 import com.whitescan.app.ScanViewModel
 import java.io.File
 
@@ -49,7 +50,7 @@ fun ResultsScreen(
     val snackbar = LocalSnackbar.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    // Blank query: last 100 lines. Otherwise search the whole file (debounced).
+    // Blank query: bounded preview. Otherwise search the whole file (debounced).
     var query by rememberSaveable(state.savedPath) { mutableStateOf("") }
     LaunchedEffect(state.savedPath, query) {
         val path = state.savedPath ?: return@LaunchedEffect
@@ -86,7 +87,7 @@ fun ResultsScreen(
         ) {
             Column {
                 Text(
-                    "${state.found} endpoint(s) found",
+                    if (state.activeKind == ScanKind.DNS) "${state.found} TXT-ready resolver(s)" else "${state.found} endpoint(s) found",
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 state.savedPath?.let { path ->
@@ -127,12 +128,12 @@ fun ResultsScreen(
 
         HorizontalDivider()
 
-        // The file holds the COMPLETE result set; the live list is throttled
-        // (≤4/sec) so it can be far short of the real count. Prefer the file
-        // preview. While it is still loading and we know more results exist on
+        // The file holds the COMPLETE result set; the live list is bounded and
+        // some scans sample callbacks, so it can be far short of the real count.
+        // Prefer the file preview. While it is still loading and more results exist on
         // disk (found > what the live list captured), show a loading state with
         // the true count instead of flashing a misleading partial list.
-        val previewReady = state.preview.isNotEmpty()
+        val previewReady = state.savedPath != null && !state.previewLoading
         val display = if (previewReady) state.preview else state.liveResults
         // Show the loading state while the full set is being read from disk. Keyed
         // on previewLoading (not the count) so it can never get stuck if the file
@@ -155,7 +156,7 @@ fun ResultsScreen(
             }
             display.isEmpty() -> {
                 Text(
-                    if (state.matches == 0) "No results match “$query”." else if (state.found > 0) "Loading ${state.found} result(s)…" else "No results found.",
+                    if (state.matches == 0) "No results match “$query”." else if (state.found > 0 && !previewReady) "Loading ${state.found} result(s)…" else "No results found.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -164,6 +165,8 @@ fun ResultsScreen(
                 Text(
                     if (state.matches >= 0)
                         "Tap a result for details, copy and speed"
+                    else if (state.activeKind == ScanKind.DNS && previewReady)
+                        "Resolver summaries · search for full probe details"
                     else if (state.found > display.size)
                         "Showing the latest ${display.size} of ${state.found} · search to find any result"
                     else
@@ -310,14 +313,20 @@ private fun copyToClipboard(ctx: Context, text: String) {
 
 internal fun shareFile(ctx: Context, path: String) {
     val file = File(path)
-    if (!file.exists()) return
-    val uri = try {
-        FileProvider.getUriForFile(ctx, "${ctx.packageName}.provider", file)
-    } catch (_: Exception) { return }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    if (!file.isFile || !file.canRead()) {
+        Toast.makeText(ctx, "The saved result file is unavailable.", Toast.LENGTH_LONG).show()
+        return
     }
-    ctx.startActivity(Intent.createChooser(intent, "Share scan results"))
+    try {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.provider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = if (file.extension.equals("csv", ignoreCase = true)) "text/csv" else "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ctx.startActivity(Intent.createChooser(intent, "Share scan results"))
+    } catch (_: Exception) {
+        Toast.makeText(ctx, "Could not share the saved result file.", Toast.LENGTH_LONG).show()
+    }
 }

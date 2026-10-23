@@ -61,9 +61,11 @@ data class FormState(
     val dnsProtocol: String = "both",     // dnsscan.Options.Protocol: udp | tcp | both | all
     val dnsReference: String = "google",  // truth-table reference resolver
     val dnsScanDepth: String = "full",    // fast skips hijack validation; full runs every check
+    val dnsTargetDomain: String = "",
+    val dnsTxtDomain: String = "",
     val dnsTestNearby: Boolean = false,   // expand + rescan the /24 around tunnel-ready hits
     // Optional DNS query rate limit (desktop parity); 0 = unlimited.
-    val dnsRate: String = "0",            // queries per second, whole scan
+    val dnsRate: String = "5",            // conservative whole-scan rate for restricted networks
     val dnsRatePerResolver: String = "0", // queries per second, one resolver
     val dnsBurst: String = "1",           // back-to-back queries (1 = evenly spaced)
     val dnsJitter: String = "0",          // 0–1 timing mask
@@ -320,6 +322,16 @@ fun ScanConfigForm(
                     }
                 }
                 item {
+                    FormSection("Probe domains") {
+                        Text("A + TXT checks require names that publish those records. A bare tunnel zone can return no records (NODATA). DNSTT validation also needs the server's public key.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(form.dnsTargetDomain, { onFormChange(form.copy(dnsTargetDomain = it)) }, label = { Text("A-record domain") }, placeholder = { Text("google.com") }, supportingText = { Text("Must publish A records.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        val defaultTxtDomain = form.dnsTargetDomain.trim().takeUnless { it.isBlank() || it.trimEnd('.').equals("google.com", ignoreCase = true) } ?: "_spf.google.com"
+                        OutlinedTextField(form.dnsTxtDomain, { onFormChange(form.copy(dnsTxtDomain = it)) }, label = { Text("TXT domain") }, placeholder = { Text(defaultTxtDomain) }, supportingText = { Text("Must publish TXT records. Empty probes $defaultTxtDomain.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    }
+                }
+                item {
                     FormSection("Reference resolver") {
                         Text(
                             "The trusted resolver every answer is checked against for poisoning",
@@ -352,7 +364,11 @@ fun ScanConfigForm(
                 }
                 item {
                     FormSection("DNS rate limit", accent = SectionCost, summary = if ((form.dnsRate.toDoubleOrNull() ?: 0.0) > 0 || (form.dnsRatePerResolver.toDoubleOrNull() ?: 0.0) > 0) "on" else "off") {
-                        Text("Some networks (Iran, for example) drop DNS above about 6 queries per second, so working resolvers look dead. 0 = unlimited. A probe waits for its slot before its timeout starts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Restricted networks may drop bursts and make working resolvers look dead. Start with 5 queries per second, lower it if needed, or select unlimited for faster scans on unrestricted networks. Waiting for a slot does not count against a probe's timeout.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = form.dnsRate == "5" && form.dnsRatePerResolver == "0" && form.dnsBurst == "1" && form.dnsJitter == "0", onClick = { onFormChange(form.copy(dnsRate = "5", dnsRatePerResolver = "0", dnsBurst = "1", dnsJitter = "0")) }, label = { Text("Restricted network (5/s)") })
+                            FilterChip(selected = form.dnsRate == "0" && form.dnsRatePerResolver == "0", onClick = { onFormChange(form.copy(dnsRate = "0", dnsRatePerResolver = "0")) }, label = { Text("Unlimited") })
+                        }
                         Spacer(Modifier.height(8.dp))
                         val decimal = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                         fun bad(value: String, ok: (Double) -> Boolean) = value.toDoubleOrNull()?.let { !ok(it) } ?: true
@@ -573,8 +589,8 @@ fun ScanConfigForm(
                         if (kind == ScanKind.DNS) {
                             SwitchRow(
                                 checked = form.e2eEnabled,
-                                title = "End-to-end tunnel test",
-                                detail = "Brings up a real DNSTT tunnel through every tunnel-ready resolver and keeps the ones that carry traffic",
+                                title = "DNSTT end-to-end test (public key required)",
+                                detail = "Tests traffic through your DNSTT server using its tunnel domain and public key",
                                 onCheckedChange = { onFormChange(form.copy(e2eEnabled = it)) },
                             )
                             if (form.e2eEnabled) {
@@ -585,6 +601,7 @@ fun ScanConfigForm(
                                     modifier = Modifier.fillMaxWidth(),
                                     label = { Text("DNSTT domain") },
                                     placeholder = { Text("t.example.com") },
+                                    supportingText = { Text("The delegated domain configured on your DNSTT server.") },
                                     singleLine = true,
                                 )
                                 Spacer(Modifier.height(8.dp))
@@ -594,6 +611,7 @@ fun ScanConfigForm(
                                     modifier = Modifier.fillMaxWidth(),
                                     label = { Text("DNSTT public key (hex)") },
                                     placeholder = { Text("64 hex chars") },
+                                    supportingText = { Text("Required: copy the matching DNSTT server's 64-character hex public key.") },
                                     singleLine = true,
                                 )
                                 Spacer(Modifier.height(12.dp))

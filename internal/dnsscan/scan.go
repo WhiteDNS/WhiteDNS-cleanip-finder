@@ -15,7 +15,7 @@ import (
 // Options configures a resolver scan.
 type Options struct {
 	TargetDomain  string        // A-record integrity domain (default "google.com")
-	TxtDomain     string        // TXT passthrough domain (default = TargetDomain)
+	TxtDomain     string        // TXT passthrough domain (default "_spf.google.com" for google.com; otherwise TargetDomain)
 	Timeout       time.Duration // per-probe timeout (default 3s)
 	Ports         []int         // custom ports; empty => 53(UDP/TCP) + 853(DoT) + 443(DoH)
 	Protocol      string        // "udp" | "tcp" | "both" | "all" (default "all" = incl DoT/DoH)
@@ -51,11 +51,21 @@ const (
 )
 
 func (o Options) withDefaults() Options {
-	if strings.TrimSpace(o.TargetDomain) == "" {
+	// DNS names are case-insensitive. Remove the optional root terminator
+	// before encoding so a pasted FQDN does not produce two root labels.
+	o.TargetDomain = strings.ToLower(strings.TrimRight(strings.TrimSpace(o.TargetDomain), "."))
+	o.TxtDomain = strings.ToLower(strings.TrimRight(strings.TrimSpace(o.TxtDomain), "."))
+	if o.TargetDomain == "" {
 		o.TargetDomain = "google.com"
 	}
-	if strings.TrimSpace(o.TxtDomain) == "" {
+	if o.TxtDomain == "" {
 		o.TxtDomain = o.TargetDomain
+		// google.com publishes many TXT records. Its large answer can fragment
+		// or truncate over UDP even when the resolver forwards small tunnel
+		// packets correctly. Its SPF policy is a compact TXT forwarding check.
+		if o.TargetDomain == "google.com" {
+			o.TxtDomain = "_spf.google.com"
+		}
 	}
 	if o.Timeout <= 0 {
 		o.Timeout = 3 * time.Second

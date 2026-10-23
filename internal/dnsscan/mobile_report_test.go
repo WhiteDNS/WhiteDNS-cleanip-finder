@@ -19,8 +19,8 @@ func TestMobileReportsStayStableAndCategorizeResults(t *testing.T) {
 		{IP: "192.0.2.10", Status: StatusValid, Score: 6, Responded: true, TunnelReady: true, BestLatency: 12 * time.Millisecond},
 		{IP: "192.0.2.20", Status: StatusPoison, Score: 3, Responded: true, Poisoned: true, PoisonIP: "203.0.113.9"},
 		{IP: "192.0.2.30", Status: StatusHijack, Score: 4, Responded: true, Transparent: true, HijackIP: "198.51.100.7"},
-		{IP: "192.0.2.40", Status: StatusInvalid},
-		{IP: "192.0.2.50", Status: StatusValid, Score: 2, Responded: true, TunnelReady: false},
+		{IP: "192.0.2.40", Status: StatusInvalid, TunnelReason: "no-response", Probes: []DnsProbeResult{{Protocol: "UDP/53", Error: "UDP: timeout"}}},
+		{IP: "192.0.2.50", Status: StatusValid, Score: 2, Responded: true, TunnelReady: false, TunnelReason: "no-txt-passthrough"},
 	}
 	if err := WriteMobileReports(paths, results[:1]); err != nil {
 		t.Fatal(err)
@@ -63,9 +63,9 @@ func TestMobileReportsStayStableAndCategorizeResults(t *testing.T) {
 			t.Errorf("detailed report missing %q\n%s", want, detailed)
 		}
 	}
-	for _, unwanted := range []string{"192.0.2.40", "192.0.2.50"} {
-		if strings.Contains(detailed, unwanted) {
-			t.Errorf("non-passing resolver %s should be counted but not listed\n%s", unwanted, detailed)
+	for _, want := range []string{"[OTHER/FAILED] 2", "192.0.2.40", "192.0.2.50", "reason=no-response", "error=UDP: timeout", "reason=no-txt-passthrough"} {
+		if !strings.Contains(detailed, want) {
+			t.Errorf("detailed report missing rejected resolver diagnostic %q\n%s", want, detailed)
 		}
 	}
 
@@ -77,7 +77,7 @@ func TestMobileReportsStayStableAndCategorizeResults(t *testing.T) {
 		t.Fatalf("raw passed list = %q, want %q", got, want)
 	}
 
-	// Unlike the filtered detailed txt, the csv/html/json dumps must include every
+	// Like the detailed txt, the csv/html/json dumps must include every
 	// scanned resolver so the spreadsheet/browser views are complete.
 	for _, p := range []string{paths.CSV, paths.HTML, paths.JSON} {
 		b, err := os.ReadFile(p)

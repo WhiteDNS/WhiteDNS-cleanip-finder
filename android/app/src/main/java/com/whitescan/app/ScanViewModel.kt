@@ -103,6 +103,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
     // Called by MainActivity — dataDir is the "WhiteDNS Scanner" folder path.
     fun start(kind: ScanKind, dataDir: String, cfg: ScanConfig) {
         if (_state.value.running) return
+        searchJob?.cancel()
         _state.value = ScanUiState(running = true, activeKind = kind)
 
         val run=generation.incrementAndGet()
@@ -149,6 +150,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
 
     fun reset() {
         generation.incrementAndGet()
+        searchJob?.cancel()
         handle?.stop()
         handle = null
         _state.value = ScanUiState()
@@ -164,17 +166,19 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
     // Show a saved file in Results without running anything.
     fun openSaved(path: String) {
         if (_state.value.running) return
-        generation.incrementAndGet()
+        val run = generation.incrementAndGet()
+        searchJob?.cancel()
         // File names carry the scan kind (scan-<kind>-<time>.txt), which decides
         // whether the details sheet offers a speed test.
-        val kind = when (File(path).name.substringAfter("scan-", "").substringBefore('-')) {
+        val name = File(path).name
+        val kind = if (name.startsWith("dns-")) ScanKind.DNS else when (name.substringAfter("scan-", "").substringBefore('-')) {
             "ip" -> ScanKind.IP; "http" -> ScanKind.HTTP; "socks5" -> ScanKind.SOCKS5
             "speedrank" -> ScanKind.SPEED; "sni" -> ScanKind.SNI; else -> null
         }
         _state.value = ScanUiState(done = true, savedPath = path, previewLoading = true, activeKind = kind)
         viewModelScope.launch(Dispatchers.IO) {
-            val count = runCatching { File(path).useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
-            _state.update { if (it.savedPath == path) it.copy(found = count) else it }
+            val count = countSavedResults(path)
+            _state.update { if (generation.get() == run && it.savedPath == path) it.copy(found = count) else it }
         }
         loadPreview(path)
     }
@@ -182,9 +186,11 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
     // Case-insensitive search across the whole file; keeps the first SEARCH_LIMIT matches.
     private var searchJob: Job? = null
     fun search(path: String, query: String) {
+        if (_state.value.savedPath != path) return
         searchJob?.cancel()
-        if (query.isBlank()) { _state.update { it.copy(matches = -1) }; loadPreview(path); return }
-        _state.update { it.copy(previewLoading = true) }
+        if (query.isBlank()) { loadPreview(path); return }
+        val run = generation.get()
+        _state.update { if (it.savedPath == path) it.copy(previewLoading = true) else it }
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val hits = ArrayList<String>(SEARCH_LIMIT)
             var total = 0
@@ -199,16 +205,19 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
                     }
                 }
             }
-            _state.update { if (it.savedPath == path) it.copy(preview = hits, matches = total, previewLoading = false) else it }
+            _state.update { if (isActive && generation.get() == run && it.savedPath == path) it.copy(preview = hits, matches = total, previewLoading = false) else it }
         }
     }
 
-    // Load last PREVIEW_LINES from the result file into state.preview.
+    // DNS uses compact per-resolver summaries; other scans show the latest lines.
     fun loadPreview(path: String) {
-        _state.update { it.copy(previewLoading = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val lines = readLastLines(path, PREVIEW_LINES)
-            _state.update { it.copy(preview = lines, previewLoading = false) }
+        if (_state.value.savedPath != path) return
+        searchJob?.cancel()
+        val run = generation.get()
+        _state.update { if (it.savedPath == path) it.copy(previewLoading = true, matches = -1) else it }
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            val lines = readResultPreview(path, PREVIEW_LINES)
+            _state.update { if (isActive && generation.get() == run && it.savedPath == path) it.copy(preview = lines, previewLoading = false) else it }
         }
     }
 
@@ -231,7 +240,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
         }
     }
 
-    // OnResult: throttled by Go (≤4/sec). Just keep the last MAX_LIVE_RESULTS.
+    // DNS delivers every passed resolver; other scans sample live callbacks.
+    // Keep the last MAX_LIVE_RESULTS regardless of callback rate.
     override fun onResult(line: String) {
         if (line.isBlank()) return
         _state.update { s ->
@@ -274,6 +284,53 @@ class ScanViewModel(application: Application) : AndroidViewModel(application), S
         saveJob?.cancel()
         draftScope.launch { flushDrafts() }
     }
+}
+
+// DNS reports contain headers and several detail lines per resolver. The saved
+// report's passed count matches the live scan; counting lines would inflate it.
+internal fun countSavedResults(path: String): Int = runCatching {
+    val file = File(path)
+    val passedHeader = if (file.name.startsWith("dns-results-")) Regex("^Passed: (\\d+)\\b") else null
+    file.useLines { lines ->
+        var count = 0
+        for (line in lines) {
+            passedHeader?.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let {
+                return@useLines it
+            }
+            if (line.isNotBlank()) count++
+        }
+        count
+    }
+}.getOrDefault(0)
+
+internal fun readResultPreview(path: String, n: Int): List<String> {
+    if (!File(path).name.startsWith("dns-results-")) return readLastLines(path, n)
+    if (n <= 0) return emptyList()
+    // A DNS report contains many diagnostic lines for each resolver. Reading its
+    // tail can hide all passing resolvers. Keep the first resolver summaries in
+    // report order (passed first), bounded by the same preview row budget.
+    return runCatching {
+        File(path).useLines { lines ->
+            val rows = ArrayList<String>(n)
+            var pending: String? = null
+            for (line in lines) {
+                when {
+                    line.startsWith("Total scanned:") || line.startsWith("Passed:") -> rows.add(line)
+                    line.isNotEmpty() && !line.first().isWhitespace() && line.contains("  score=") -> {
+                        pending?.let { rows.add(it) }
+                        pending = line
+                    }
+                    pending != null && line.startsWith("  UDP=") -> {
+                        rows.add("$pending\n${line.trim()}")
+                        pending = null
+                    }
+                }
+                if (rows.size >= n) break
+            }
+            if (rows.size < n) pending?.let { rows.add(it) }
+            rows.take(n)
+        }
+    }.getOrDefault(emptyList())
 }
 
 // Reads the last n lines of a file efficiently using RandomAccessFile

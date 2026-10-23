@@ -5,8 +5,9 @@ package mobile
 //
 // Design for low-memory devices:
 //   - OnProgress fires on every engine update (already throttled by the engine).
-//   - OnResult fires at most once per 250 ms for live display only; results are
-//     written to disk by the Go side — do NOT accumulate them in Android memory.
+//   - OnResult is sampled at most once per 250 ms for most scans; DNS delivers
+//     every accepted resolver. Results are written to disk by the Go side —
+//     keep only a bounded live preview in Android memory.
 //   - OnLog fires at most once per 250 ms; full log is on disk.
 //   - OnDone carries the saved-file path; Kotlin reads the file on demand.
 //
@@ -15,7 +16,7 @@ package mobile
 type ScanListener interface {
 	// OnProgress: cumulative progress. etaSec is best-effort (0 = unknown).
 	OnProgress(processed, total, found, uniqueIPs int, currentIP string, etaSec int)
-	// OnResult: one accepted endpoint for live display (throttled ≤4/sec).
+	// OnResult: one accepted endpoint for live display (DNS is not sampled).
 	// The full result set is in the file at OnDone's savedPath — do not
 	// accumulate these in RAM.
 	OnResult(line string)

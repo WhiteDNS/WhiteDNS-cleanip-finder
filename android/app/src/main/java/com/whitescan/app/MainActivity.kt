@@ -509,6 +509,7 @@ private fun ScanKind.label() = when (this) {
 
 // Maps FormState → gomobile ScanConfig (setter names from gomobile Java codegen).
 private fun FormState.toEngineConfig(constrainedDevice: Boolean = false): ScanConfig {
+    validateDNSTTSettings(e2eEnabled, e2eDomain, e2ePubKey)
     // newScanConfig() is the gomobile factory (struct construction from Kotlin
     // is unreliable). Concurrency/TimeoutMs are Go int -> Java long -> Kotlin Long.
     val cfg = Mobile.newScanConfig()
@@ -539,6 +540,8 @@ private fun FormState.toEngineConfig(constrainedDevice: Boolean = false): ScanCo
     cfg.setDNSProtocol(dnsProtocol)
     cfg.setDNSReference(dnsReference)
     cfg.setDNSScanDepth(dnsScanDepth)
+    cfg.setDNSTargetDomain(dnsTargetDomain.trim())
+    cfg.setDNSTXTDomain(dnsTxtDomain.trim())
     cfg.setDNSTestNearby(dnsTestNearby && !effectiveLiteMode)
     cfg.setDNSRateLimit(dnsRate.toDoubleOrNull()?.takeIf { it >= 0 } ?: error("DNS rate: enter 0 or more queries per second"))
     cfg.setDNSRateLimitPerResolver(dnsRatePerResolver.toDoubleOrNull()?.takeIf { it >= 0 } ?: error("Per-resolver rate: enter 0 or more queries per second"))

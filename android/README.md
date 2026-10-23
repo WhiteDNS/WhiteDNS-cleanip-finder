@@ -120,6 +120,8 @@ folder in the app's external files dir (no storage permission needed):
 ```
 /sdcard/Android/data/com.whitescan.app/files/WhiteDNS Scanner/
     results/      scan-<type>-<timestamp>.txt
+    dns scan/     dns-results-<timestamp>.txt, dns-passed-raw-<timestamp>.txt,
+                  plus CSV, HTML, XLSX and JSON reports
     asn_exports/
     logs/
 ```
@@ -127,6 +129,24 @@ On the device: **Files → Android → data → com.whitescan.app → files →
 WhiteDNS Scanner**. Or use the **Share** button on the Results screen to export
 via any app. Results are streamed to disk as they're found, so memory stays low
 even on million-IP scans.
+
+DNS reports include every scanned resolver and its rejection reason; the raw
+passed file contains only the accepted tunnel shortlist. The Results screen
+and Share button read these saved files. For restricted networks, choose
+**DNS rate limit → Restricted network (5/s)** to avoid query bursts. New forms
+use this rate; saved drafts keep the rate you previously selected.
+
+The default TXT forwarding probe uses the smaller `_spf.google.com` response
+to avoid rejecting UDP resolvers solely because the `google.com` TXT response
+is too large. **Probe domains** lets you override the A-record and TXT domains.
+For a custom A-record domain, an empty TXT domain uses that same custom domain.
+Custom probe names must publish the record type being tested. A bare tunnel
+zone can legitimately return NODATA and is not necessarily a usable TXT probe.
+The end-to-end option requires a DNSTT server and its 64-character hex public
+key; it does not validate Soar or CottenMax connections.
+The passed count measures A/TXT readiness. It can differ from a client such as
+[Soar](https://github.com/getlantern/soar#design), which also supports AAAA replies
+and validates an authenticated tunnel handshake.
 
 ---
 
